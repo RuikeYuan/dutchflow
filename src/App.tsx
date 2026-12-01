@@ -4929,7 +4929,12 @@ function LandingPage({
       <div className="landing-footer">
         <div className="landing-wrap landing-footer-row">
           <span>{l.footerLeft}</span>
-          <span>{l.footerRight}</span>
+          <span>
+            <a href="/guides" style={{ color: "inherit", textDecoration: "underline", marginRight: 14 }}>
+              {language === "zh" ? "免费词表与语法指南" : "Free Word Lists & Guides"}
+            </a>
+            {l.footerRight}
+          </span>
         </div>
       </div>
     </div>
@@ -6198,6 +6203,22 @@ function AuthModal({
   );
 }
 
+function getInitialViewMode(): ViewMode {
+  if (typeof window === "undefined") return "landing";
+  const view = new URLSearchParams(window.location.search).get("view")?.trim().toLowerCase();
+  if (
+    view === "browse" ||
+    view === "subtitles" ||
+    view === "reading" ||
+    view === "grammar" ||
+    view === "method" ||
+    view === "pricing"
+  ) {
+    return view;
+  }
+  return "landing";
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [isPremium, setIsPremium] = useState(false);
@@ -6213,7 +6234,7 @@ export default function App() {
   const [checkoutMessage, setCheckoutMessage] = useState("");
   const [premiumRefreshTick, setPremiumRefreshTick] = useState(0);
   const user = session?.user ?? null;
-  const [mode, setMode] = useState<ViewMode>("landing");
+  const [mode, setMode] = useState<ViewMode>(getInitialViewMode);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [language, setLanguage] = useState<UiLanguage>(getSavedLanguage);
   const [query, setQuery] = useState("");

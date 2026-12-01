@@ -16,6 +16,38 @@
       "destination": "/api/$1"
     },
     {
+      "source": "/guides",
+      "destination": "/guides/index.html"
+    },
+    {
+      "source": "/top-1000-dutch-words",
+      "destination": "/top-1000-dutch-words/index.html"
+    },
+    {
+      "source": "/dutch-subtitle-words",
+      "destination": "/dutch-subtitle-words/index.html"
+    },
+    {
+      "source": "/inburgering-vocabulary-list",
+      "destination": "/inburgering-vocabulary-list/index.html"
+    },
+    {
+      "source": "/dutch-a2-reading-practice",
+      "destination": "/dutch-a2-reading-practice/index.html"
+    },
+    {
+      "source": "/dutch-de-het-guide",
+      "destination": "/dutch-de-het-guide/index.html"
+    },
+    {
+      "source": "/dutch-word-order-guide",
+      "destination": "/dutch-word-order-guide/index.html"
+    },
+    {
+      "source": "/dutch-separable-verbs-guide",
+      "destination": "/dutch-separable-verbs-guide/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
