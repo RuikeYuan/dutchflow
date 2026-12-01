@@ -1,3 +1,4 @@
+import { handleAdminStats, handleSignupWebhook } from "./_lib/admin-handlers.js";
 import { badRequest, fail, handleOptions, ok, readJsonBody, requireMethod } from "./_lib/ai.js";
 import { requireUser } from "./_lib/auth.js";
 
@@ -65,6 +66,15 @@ async function stripeRequest(path, body) {
 }
 
 export default async function handler(request, response) {
+  const url = new URL(request.url, "http://localhost");
+  const route = url.searchParams.get("route");
+  if (route === "admin-stats" || request.method === "GET") {
+    return handleAdminStats(request, response);
+  }
+  if (route === "signup-webhook") {
+    return handleSignupWebhook(request, response);
+  }
+
   if (handleOptions(request, response) || !requireMethod(request, response, "POST")) return;
 
   const user = await requireUser(request, response);

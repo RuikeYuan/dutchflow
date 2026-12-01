@@ -4,6 +4,14 @@
   "framework": "vite",
   "rewrites": [
     {
+      "source": "/api/admin-stats",
+      "destination": "/api/billing?route=admin-stats"
+    },
+    {
+      "source": "/api/signup-webhook",
+      "destination": "/api/billing?route=signup-webhook"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

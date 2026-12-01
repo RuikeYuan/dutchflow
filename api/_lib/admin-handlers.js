@@ -1,6 +1,30 @@
 import crypto from "node:crypto";
-import { fail, ok, readJsonBody } from "./_lib/ai.js";
-import { countProfiles, fetchAuthUserById } from "./_lib/stats.js";
+import { fail, handleOptions, ok, readJsonBody, requireMethod } from "./ai.js";
+import { getAuthedUser, isAdminEmail, requireAdmin } from "./auth.js";
+import { countProfiles, fetchAuthUserById, fetchRegistrationStats } from "./stats.js";
+
+export async function handleAdminStats(request, response) {
+  if (handleOptions(request, response) || !requireMethod(request, response, "GET")) return;
+
+  try {
+    const url = new URL(request.url, "http://localhost");
+    if (url.searchParams.get("check") === "1") {
+      const user = await getAuthedUser(request);
+      ok(response, { isAdmin: Boolean(user && isAdminEmail(user.email)) });
+      return;
+    }
+
+    const admin = await requireAdmin(request, response);
+    if (!admin) return;
+
+    const daysParam = Number(url.searchParams.get("days") ?? 14);
+    const days = Number.isFinite(daysParam) ? Math.min(Math.max(Math.round(daysParam), 7), 90) : 14;
+    const stats = await fetchRegistrationStats({ days, recentLimit: 20 });
+    ok(response, stats);
+  } catch (error) {
+    fail(response, error, "Failed to load registration stats");
+  }
+}
 
 function timingSafeMatch(actual, expected) {
   if (!actual || !expected) return false;
@@ -10,7 +34,7 @@ function timingSafeMatch(actual, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
-function isAuthorized(request) {
+function isWebhookAuthorized(request) {
   const secret = process.env.SIGNUP_WEBHOOK_SECRET ?? "";
   if (!secret) return false;
 
@@ -68,14 +92,14 @@ async function sendTelegram(text) {
   return true;
 }
 
-export default async function handler(request, response) {
+export async function handleSignupWebhook(request, response) {
   if (request.method !== "POST") {
     response.statusCode = 405;
     response.end("Method not allowed");
     return;
   }
 
-  if (!isAuthorized(request)) {
+  if (!isWebhookAuthorized(request)) {
     response.statusCode = 401;
     response.end("Unauthorized");
     return;
