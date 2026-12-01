@@ -3105,6 +3105,38 @@ a.reading-source-link:hover {
   font-size: 1rem;
 }
 
+.study-book-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.study-book-switch button {
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--muted);
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.study-book-switch button:hover {
+  border-color: var(--teal);
+  color: var(--ink);
+}
+
+.study-book-switch button.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: white;
+}
+
 .queue-list {
   display: grid;
   gap: 8px;
@@ -3808,5 +3840,207 @@ a.reading-source-link:hover {
   .landing-nav-cta {
     padding: 0 12px;
     font-size: 0.8rem;
+  }
+}
+
+/* Admin registration & growth stats dashboard */
+.admin-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px clamp(16px, 3vw, 40px) 64px;
+  display: grid;
+  gap: 20px;
+}
+
+.admin-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-head h2 {
+  margin: 6px 0 6px;
+  font-size: 1.6rem;
+}
+
+.admin-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.admin-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-days-switch {
+  margin-top: 0;
+  grid-template-columns: repeat(2, minmax(0, auto));
+}
+
+.admin-updated {
+  margin: -10px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.admin-kpi-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.admin-kpi-card.highlight {
+  border-color: var(--teal);
+  background: #f0fdfa;
+}
+
+.admin-kpi-card span {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.admin-kpi-card strong {
+  font-size: 1.7rem;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.admin-kpi-card small {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.admin-panel {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.admin-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.admin-chart {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(18px, 1fr);
+  gap: 6px;
+  align-items: end;
+  height: 180px;
+  padding-top: 12px;
+  overflow-x: auto;
+}
+
+.admin-bar-col {
+  display: grid;
+  grid-template-rows: 18px 1fr 20px;
+  align-items: end;
+  justify-items: center;
+  height: 100%;
+  gap: 4px;
+}
+
+.admin-bar-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.admin-bar-track {
+  width: 100%;
+  max-width: 28px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.admin-bar-fill {
+  width: 100%;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--teal);
+  transition: height 180ms ease;
+}
+
+.admin-bar-fill.empty {
+  background: var(--line);
+}
+
+.admin-bar-date {
+  font-size: 0.68rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.admin-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-provider-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: white;
+  padding: 5px 12px;
+  font-size: 0.84rem;
+}
+
+.admin-table-wrap {
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.admin-table th,
+.admin-table td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.admin-table th {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.78rem;
+}
+
+.spin {
+  animation: admin-spin 0.9s linear infinite;
+}
+
+@keyframes admin-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }

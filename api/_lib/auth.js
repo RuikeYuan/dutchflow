@@ -59,6 +59,27 @@ export async function requireUser(request, response) {
   return user;
 }
 
+export function isAdminEmail(email) {
+  if (!email || typeof email !== "string") return false;
+  const raw = process.env.ADMIN_EMAILS ?? "";
+  const allowed = raw
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  return allowed.includes(email.trim().toLowerCase());
+}
+
+export async function requireAdmin(request, response) {
+  const user = await requireUser(request, response);
+  if (!user) return null;
+
+  if (!isAdminEmail(user.email)) {
+    sendJson(response, 403, { error: "Admin access required" });
+    return null;
+  }
+  return user;
+}
+
 export async function requirePremium(request, response) {
   const user = await requireUser(request, response);
   if (!user) return null;

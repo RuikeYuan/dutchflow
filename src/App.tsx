@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Bookmark,
   BookmarkCheck,
   BookOpen,
@@ -7,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Crown,
+  Film,
   Filter,
   Languages,
   Layers3,
@@ -32,6 +34,8 @@ import {
 } from "./data/grammarGuide";
 import frequencyWords from "./data/frequencyWords.json";
 import wordIpaData from "./data/wordIpa.json";
+import { AdminStatsPage } from "./components/AdminStatsPage";
+import { trackEvent } from "./lib/analytics";
 import { supabase, type Session } from "./lib/supabaseClient";
 
 type DutchWord = {
@@ -49,6 +53,7 @@ type DutchWord = {
 type ViewMode =
   | "landing"
   | "browse"
+  | "subtitles"
   | "notebook"
   | "study"
   | "speaking"
@@ -57,7 +62,9 @@ type ViewMode =
   | "podcast"
   | "method"
   | "pricing"
-  | "profile";
+  | "profile"
+  | "admin";
+type StudyBook = "frequency" | "subtitles" | "all";
 type UiLanguage = "zh" | "en" | "nl" | "es" | "de";
 type ExampleTranslationLanguage = UiLanguage;
 type CardMeaningLanguage = "en" | "zh" | "es" | "de";
@@ -99,6 +106,8 @@ type ProfileRow = {
 };
 
 const words = frequencyWords as DutchWord[];
+const frequencyBookWords = words.filter((word) => word.list !== "Subtitles");
+const subtitleBookWords = words.filter((word) => word.list === "Subtitles");
 const wordIpa = wordIpaData as Record<string, string>;
 function ipaFor(word: DutchWord) {
   return wordIpa[word.sourceId];
@@ -132,6 +141,8 @@ function listsFor(word: DutchWord): string[] {
   return [word.list, ...all.filter((list) => list !== word.list)];
 }
 const totalUniqueWords = listsByWordText.size;
+const frequencyBookUniqueWords = new Set(frequencyBookWords.map((word) => wordTextKey(word))).size;
+const subtitleBookUniqueWords = new Set(subtitleBookWords.map((word) => wordTextKey(word))).size;
 const notebookStorageKey = "dutch-frequency-app-notebook";
 const defaultNotebookMigrationKey = "dutch-frequency-app-default-notebook-3000";
 const languageStorageKey = "dutch-frequency-app-ui-language";
@@ -147,7 +158,8 @@ const autoPlayMutedStorageKey = "dutch-frequency-app-autoplay-muted";
 const defaultAutoPlaySelectionMigrationKey = "dutch-frequency-app-default-autoplay-selection-fiction20";
 const studyProgressStorageKey = "dutch-frequency-app-study-progress";
 const syncUpdatedAtStorageKey = "dutch-frequency-app-sync-updated-at";
-const listNames = ["All", "Core", "Fiction", "Newspapers", "Spoken", "Web", "General", "Subtitles"];
+const frequencyListNames = ["All", "Core", "Fiction", "Newspapers", "Spoken", "Web", "General"];
+const notebookListNames = ["All", "Core", "Fiction", "Newspapers", "Spoken", "Web", "General", "Subtitles"];
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 const apiAvailable = import.meta.env.DEV || import.meta.env.PROD || Boolean(apiBaseUrl);
 
@@ -228,6 +240,8 @@ const translations: Record<
     collapseSidebar: string;
     expandSidebar: string;
     modeBrowse: string;
+    modeSubtitles: string;
+    subtitlesBookBadge: string;
     modeNotebook: string;
     modeStudy: string;
     modeSpeaking: string;
@@ -461,7 +475,7 @@ const translations: Record<
       heroEyebrow: "AI 驱动 · 荷兰语词频学习",
       heroTitle: "从 8813 个高频词，\n学到能读懂真实荷兰语。",
       heroSubtitle:
-        "按词频排序的核心词、小说、新闻、口语、网络、通用、字幕七大分类，配合 AI 例句、间隔重复练习、AI 口语陪练和每日 AI 阅读——一条从零到能读会说的路径。",
+        "包含《A Frequency Dictionary》词频词典（核心、小说、新闻、口语、网络、通用六大分类）与独立字幕词库两本词书，配合 AI 例句、间隔重复练习、AI 口语陪练和每日 AI 阅读——一条从零到能读会说的路径。",
       heroCtaPrimary: "免费开始学习",
       heroCtaSecondary: "看看有什么功能",
       heroScreenshotAlt: "词频卡片截图",
@@ -508,7 +522,9 @@ const translations: Record<
     viewLabel: "视图",
     collapseSidebar: "收起导航栏",
     expandSidebar: "展开导航栏",
-    modeBrowse: "词频",
+    modeBrowse: "词频词典",
+    modeSubtitles: "字幕词库",
+    subtitlesBookBadge: "OpenSubtitles 影视字幕词书 · 3,000 词",
     modeNotebook: "单词本",
     modeStudy: "练习",
     modeSpeaking: "口语",
@@ -767,10 +783,10 @@ const translations: Record<
       navMethod: "Method",
       navData: "Word data",
       navCta: "Get started",
-      heroEyebrow: "AI-powered · Dutch frequency learning",
+      heroEyebrow: "Real Corpus & Subtitle Data · Dutch Frequency Learning",
       heroTitle: "From 8,813 high-frequency words\nto real Dutch fluency.",
       heroSubtitle:
-        "Core, Fiction, Newspapers, Spoken, Web, General, and Subtitles — seven frequency-ranked categories, paired with AI example sentences, spaced repetition, AI speaking practice, and daily AI reading. One path from zero to reading and speaking.",
+        "Two wordbooks — A Frequency Dictionary (Core, Fiction, Newspapers, Spoken, Web, General) plus a separate Subtitles wordbook — paired with AI example sentences, spaced repetition, AI speaking practice, and daily AI reading. One path from zero to reading and speaking.",
       heroCtaPrimary: "Start learning free",
       heroCtaSecondary: "See what's inside",
       heroScreenshotAlt: "Screenshot of word frequency cards",
@@ -825,6 +841,8 @@ const translations: Record<
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     modeBrowse: "Frequency",
+    modeSubtitles: "Subtitles",
+    subtitlesBookBadge: "OpenSubtitles wordbook · 3,000 words",
     modeNotebook: "Notebook",
     modeStudy: "Study",
     modeSpeaking: "Speaking",
@@ -1090,10 +1108,10 @@ const translations: Record<
       navMethod: "Methode",
       navData: "Woordgegevens",
       navCta: "Beginnen",
-      heroEyebrow: "AI-gestuurd · Nederlands leren op frequentie",
+      heroEyebrow: "Echte corpus- & ondertiteldata · Nederlands op frequentie",
       heroTitle: "Van 8.813 hoogfrequente woorden\nnaar echte vaardigheid in het Nederlands.",
       heroSubtitle:
-        "Kern, Fictie, Kranten, Gesproken, Web, Algemeen en Ondertitels — zeven categorieën gerangschikt op frequentie, gecombineerd met AI-voorbeeldzinnen, herhaling op basis van je vergeetcurve, AI-spreekoefeningen en dagelijks AI-leesmateriaal. Eén route van nul naar lezen en spreken.",
+        "Twee woordenboeken — A Frequency Dictionary (Kern, Fictie, Kranten, Gesproken, Web, Algemeen) plus een apart Ondertitels-woordenboek — gecombineerd met AI-voorbeeldzinnen, herhaling op basis van je vergeetcurve, AI-spreekoefeningen en dagelijks AI-leesmateriaal. Eén route van nul naar lezen en spreken.",
       heroCtaPrimary: "Gratis beginnen",
       heroCtaSecondary: "Bekijk de functies",
       heroScreenshotAlt: "Screenshot van woordfrequentiekaarten",
@@ -1149,6 +1167,8 @@ const translations: Record<
     collapseSidebar: "Zijbalk inklappen",
     expandSidebar: "Zijbalk uitklappen",
     modeBrowse: "Frequentie",
+    modeSubtitles: "Ondertitels",
+    subtitlesBookBadge: "OpenSubtitles-woordenboek · 3.000 woorden",
     modeNotebook: "Woordenlijst",
     modeStudy: "Oefenen",
     modeSpeaking: "Spreken",
@@ -1414,10 +1434,10 @@ const translations: Record<
       navMethod: "Método",
       navData: "Datos léxicos",
       navCta: "Empezar",
-      heroEyebrow: "Impulsado por IA · Neerlandés por frecuencia",
+      heroEyebrow: "Corpus real y subtítulos · Neerlandés por frecuencia",
       heroTitle: "De 8813 palabras de alta frecuencia\na una fluidez real en neerlandés.",
       heroSubtitle:
-        "Core, Ficción, Prensa, Oral, Web, General y Subtítulos: siete categorías ordenadas por frecuencia, combinadas con frases de ejemplo generadas por IA, repetición espaciada, práctica oral con IA y lectura diaria generada por IA. Un solo camino de cero a leer y hablar.",
+        "Dos vocabularios — A Frequency Dictionary (Core, Ficción, Prensa, Oral, Web y General) más un vocabulario independiente de Subtítulos — combinados con frases de ejemplo generadas por IA, repetición espaciada, práctica oral con IA y lectura diaria generada por IA. Un solo camino de cero a leer y hablar.",
       heroCtaPrimary: "Empezar gratis",
       heroCtaSecondary: "Ver las funciones",
       heroScreenshotAlt: "Captura de las tarjetas de frecuencia de palabras",
@@ -1473,6 +1493,8 @@ const translations: Record<
     collapseSidebar: "Contraer barra lateral",
     expandSidebar: "Expandir barra lateral",
     modeBrowse: "Frecuencia",
+    modeSubtitles: "Subtítulos",
+    subtitlesBookBadge: "Vocabulario de OpenSubtitles · 3000 palabras",
     modeNotebook: "Cuaderno",
     modeStudy: "Practicar",
     modeSpeaking: "Hablar",
@@ -1738,10 +1760,10 @@ const translations: Record<
       navMethod: "Methode",
       navData: "Wortdaten",
       navCta: "Loslegen",
-      heroEyebrow: "KI-gestützt · Niederländisch nach Häufigkeit lernen",
+      heroEyebrow: "Echte Korpus- & Untertiteldaten · Niederländisch nach Häufigkeit",
       heroTitle: "Von 8813 hochfrequenten Wörtern\nzu echter Sprachkompetenz im Niederländischen.",
       heroSubtitle:
-        "Kern, Fiktion, Zeitungen, Gesprochen, Web, Allgemein und Untertitel — sieben nach Häufigkeit sortierte Kategorien, kombiniert mit KI-Beispielsätzen, Spaced Repetition, KI-Sprachtraining und täglichem KI-Lesematerial. Ein Weg von null zum Lesen und Sprechen.",
+        "Zwei Vokabelbücher — A Frequency Dictionary (Kern, Fiktion, Zeitungen, Gesprochen, Web, Allgemein) plus ein eigenes Untertitel-Vokabelbuch — kombiniert mit KI-Beispielsätzen, Spaced Repetition, KI-Sprachtraining und täglichem KI-Lesematerial. Ein Weg von null zum Lesen und Sprechen.",
       heroCtaPrimary: "Kostenlos starten",
       heroCtaSecondary: "Funktionen ansehen",
       heroScreenshotAlt: "Screenshot der Wortfrequenz-Karten",
@@ -1797,6 +1819,8 @@ const translations: Record<
     collapseSidebar: "Seitenleiste einklappen",
     expandSidebar: "Seitenleiste ausklappen",
     modeBrowse: "Frequenz",
+    modeSubtitles: "Untertitel",
+    subtitlesBookBadge: "OpenSubtitles-Vokabelbuch · 3.000 Wörter",
     modeNotebook: "Wortliste",
     modeStudy: "Üben",
     modeSpeaking: "Sprechen",
@@ -2125,7 +2149,7 @@ const methodContent: Record<
       "参考 Ebbinghaus 1885 年的记忆研究，以及 Murre 和 Dros 2015 年在 PLOS ONE 发表的复现实验。原始研究不是给所有学习者规定唯一时间表，所以这里采用的是基于曲线思想的可调度间隔复习。",
     sourceLink: "PLOS ONE 复现实验",
     frequencyEyebrow: "词表是怎么来的",
-    frequencyTitle: "七个频率列表：核心、小说、新闻、口语、网络、通用、字幕",
+    frequencyTitle: "两本词书：词频词典（核心、小说、新闻、口语、网络、通用）与独立字幕词库",
     frequencyLead:
       "这个 app 的 5000 个高频词并非随意挑选，而是来自一部基于 2.9 亿词荷兰语语料库编制的频率词典。语料库涵盖小说、新闻、口语、网络四种体裁，每个词的“频率”按它出现在多少比例的 2000 词样本片段中计算，而不是简单计数——避免个别文本反复出现某个词造成的偏差。",
     frequencyLists: [
@@ -2135,7 +2159,7 @@ const methodContent: Record<
       { name: "口语", body: "来自 CGN 荷兰语口语语料库，约 900 小时、900 万词的真实对话、访谈、讲座等口语材料。" },
       { name: "网络", body: "同样来自 SoNaR 语料库，涵盖博客、论坛、电子杂志、新闻通讯和维基百科条目。" },
       { name: "通用", body: "不属于核心，也不只属于某一个或两个体裁列表，但在至少三种体裁中都高频出现的词，共 2004 个。" },
-      { name: "字幕", body: "补充列表，3000 个词。来自 OpenSubtitles 荷兰语电影和剧集字幕的词频，变形词归到原形（gaat 算进 gaan），去掉前六个列表已有的词后按频率取前 3000 个。词性、de/het 和英文释义来自 Wiktionary，并经过人工校对。偏日常口语、影视对白词汇；频率按每百万词出现次数计。" }
+      { name: "字幕词库（独立词书）", body: "独立单词本，共 3000 个词。来自 OpenSubtitles 荷兰语电影和剧集字幕的词频，变形词归到原形（gaat 算进 gaan），去掉词频词典六个列表已有的词后按频率取前 3000 个。词性、de/het 和英文释义来自 Wiktionary，并经过人工校对。偏日常口语、影视对白词汇；频率按每百万词出现次数计。" }
     ],
     frequencyRuleTitle: "一个词同时在多个列表里怎么办",
     frequencyRuleBody:
@@ -2186,7 +2210,7 @@ const methodContent: Record<
       "Based on Ebbinghaus's 1885 memory work and the 2015 PLOS ONE replication by Murre and Dros. The original work does not prescribe one universal schedule; this app uses the curve as a practical spacing model.",
     sourceLink: "PLOS ONE replication",
     frequencyEyebrow: "Where the word lists come from",
-    frequencyTitle: "Seven frequency lists: Core, Fiction, Newspapers, Spoken, Web, General, Subtitles",
+    frequencyTitle: "Two wordbooks: A Frequency Dictionary (6 lists) & Subtitles (3,000 words)",
     frequencyLead:
       "The app's 5,000 high-frequency words aren't picked at random - they come from a published frequency dictionary built on a 290-million-word Dutch corpus spanning four genres: fiction, newspapers, spoken language, and the web. Each word's 'frequency' is measured as the percentage of 2,000-word samples it appears in, not a raw count - this avoids one word getting an inflated score just because it happens to occur a lot in one particular text.",
     frequencyLists: [
@@ -2196,7 +2220,7 @@ const methodContent: Record<
       { name: "Spoken", body: "From the Spoken Dutch Corpus (CGN): about 900 hours and 9 million words of real conversations, interviews, and lectures." },
       { name: "Web", body: "Also from SoNaR: blogs, discussion forums, e-magazines, newsletters, and Wikipedia entries." },
       { name: "General", body: "Words that aren't Core and don't clearly belong to just one or two genres, but still occur with high frequency in at least three of the four genres - 2,004 words." },
-      { name: "Subtitles", body: "A supplementary list of 3,000 words, ranked by frequency in Dutch film and TV subtitles from OpenSubtitles. Inflected forms count toward their lemma (gaat counts as gaan), and words already in the other six lists are left out. Part of speech, de/het and English meanings come from Wiktionary and were reviewed by hand. Expect everyday, conversational and screen-dialogue vocabulary; frequency is given per million words." }
+      { name: "Subtitles (separate wordbook)", body: "A separate wordbook of 3,000 words, ranked by frequency in Dutch film and TV subtitles from OpenSubtitles. Inflected forms count toward their lemma (gaat counts as gaan), and words already in A Frequency Dictionary's six lists are left out. Part of speech, de/het and English meanings come from Wiktionary and were reviewed by hand. Expect everyday, conversational and screen-dialogue vocabulary; frequency is given per million words." }
     ],
     frequencyRuleTitle: "How overlapping words are assigned",
     frequencyRuleBody:
@@ -2247,7 +2271,7 @@ const methodContent: Record<
       "Gebaseerd op Ebbinghaus uit 1885 en de PLOS ONE-replicatie van Murre en Dros uit 2015. Het is een praktisch schema op basis van de curve, geen universele vaste wet.",
     sourceLink: "PLOS ONE-replicatie",
     frequencyEyebrow: "Waar de woordenlijsten vandaan komen",
-    frequencyTitle: "Zeven frequentielijsten: Kern, Fictie, Kranten, Gesproken, Web, Algemeen, Ondertitels",
+    frequencyTitle: "Twee woordenboeken: A Frequency Dictionary (6 lijsten) & Ondertitels (3.000 woorden)",
     frequencyLead:
       "De 5000 hoogfrequente woorden in deze app zijn niet willekeurig gekozen - ze komen uit een gepubliceerd frequentiewoordenboek, gebaseerd op een corpus van 290 miljoen woorden Nederlands, verdeeld over vier genres: fictie, kranten, gesproken taal en het web. De 'frequentie' van elk woord wordt gemeten als het percentage tekstfragmenten van 2000 woorden waarin het voorkomt, niet als een simpel aantal - zo wordt voorkomen dat één woord een te hoge score krijgt omdat het toevallig vaak in één tekst voorkomt.",
     frequencyLists: [
@@ -2308,7 +2332,7 @@ const methodContent: Record<
       "Basado en Ebbinghaus 1885 y la réplica de Murre y Dros en PLOS ONE, 2015. Es un modelo práctico, no un horario universal obligatorio.",
     sourceLink: "Réplica en PLOS ONE",
     frequencyEyebrow: "De dónde vienen las listas de palabras",
-    frequencyTitle: "Siete listas de frecuencia: Básico, Ficción, Periódicos, Hablado, Web, General, Subtítulos",
+    frequencyTitle: "Dos vocabularios: A Frequency Dictionary (6 listas) y Subtítulos (3000 palabras)",
     frequencyLead:
       "Las 5000 palabras de alta frecuencia de esta app no se eligieron al azar: provienen de un diccionario de frecuencia publicado, basado en un corpus de 290 millones de palabras en neerlandés repartido en cuatro géneros: ficción, periódicos, lengua hablada y web. La 'frecuencia' de cada palabra se mide como el porcentaje de fragmentos de 2000 palabras en los que aparece, no como un simple recuento, para evitar que una palabra reciba una puntuación inflada solo por aparecer mucho en un único texto.",
     frequencyLists: [
@@ -2369,7 +2393,7 @@ const methodContent: Record<
       "Basierend auf Ebbinghaus 1885 und der PLOS ONE-Replikation von Murre und Dros 2015. Das ist ein praktisches Modell, kein universeller Pflichtplan.",
     sourceLink: "PLOS ONE-Replikation",
     frequencyEyebrow: "Woher die Wortlisten kommen",
-    frequencyTitle: "Sieben Häufigkeitslisten: Kern, Fiktion, Zeitungen, Gesprochen, Web, Allgemein, Untertitel",
+    frequencyTitle: "Zwei Vokabelbücher: A Frequency Dictionary (6 Listen) & Untertitel (3.000 Wörter)",
     frequencyLead:
       "Die 5000 hochfrequenten Wörter dieser App wurden nicht willkürlich ausgewählt - sie stammen aus einem veröffentlichten Häufigkeitswörterbuch, das auf einem Korpus von 290 Millionen niederländischen Wörtern aus vier Genres basiert: Fiktion, Zeitungen, gesprochene Sprache und Web. Die 'Häufigkeit' jedes Wortes wird als Prozentsatz der 2000-Wörter-Textproben gemessen, in denen es vorkommt, nicht als reine Zählung - so wird verhindert, dass ein Wort nur deshalb einen zu hohen Wert bekommt, weil es zufällig in einem einzigen Text sehr oft vorkommt.",
     frequencyLists: [
@@ -2896,10 +2920,26 @@ function getSavedSyncUpdatedAt() {
 }
 
 function getSavedLanguage(): UiLanguage {
-  const value = localStorage.getItem(languageStorageKey);
-  return value === "zh" || value === "en" || value === "nl" || value === "es" || value === "de"
-    ? value
-    : "zh";
+  const isUiLanguage = (v: string | null): v is UiLanguage =>
+    v === "zh" || v === "en" || v === "nl" || v === "es" || v === "de";
+
+  if (typeof window !== "undefined") {
+    const paramLang = new URLSearchParams(window.location.search).get("lang")?.trim().toLowerCase() ?? null;
+    if (isUiLanguage(paramLang)) {
+      return paramLang;
+    }
+  }
+
+  try {
+    const saved = localStorage.getItem(languageStorageKey);
+    if (isUiLanguage(saved)) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage errors and fall back to English.
+  }
+
+  return "en";
 }
 
 function getSavedHideDuplicates() {
@@ -3350,7 +3390,7 @@ function WordCard({
           ) : null}
         </div>
         <div className="icon-actions">
-          <button className="icon-button" type="button" onClick={() => onToggleFlip(item.sourceId)} title="反转这张卡片">
+          <button className="icon-button" type="button" onClick={() => onToggleFlip(item.sourceId)} title={t.flipAllCardsTitle}>
             <RotateCcw size={17} />
           </button>
           <button className="icon-button" type="button" onClick={() => speak(item)} title={t.playPronunciation}>
@@ -4190,8 +4230,10 @@ function ProfilePage({
     }
 
     setErrorMessage("");
-    if (action === "checkout") setSubscribing(true);
-    else setManaging(true);
+    if (action === "checkout") {
+      trackEvent("checkout_start", { source: "profile" });
+      setSubscribing(true);
+    } else setManaging(true);
 
     try {
       const response = await fetch(apiUrl("/api/billing"), {
@@ -4302,8 +4344,10 @@ function PricingPage({
     }
 
     setErrorMessage("");
-    if (action === "checkout") setSubscribing(true);
-    else setManaging(true);
+    if (action === "checkout") {
+      trackEvent("checkout_start", { source: "profile" });
+      setSubscribing(true);
+    } else setManaging(true);
 
     try {
       const response = await fetch(apiUrl("/api/billing"), {
@@ -6157,6 +6201,7 @@ function AuthModal({
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [isPremium, setIsPremium] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [subscriptionInfo, setSubscriptionInfo] = useState<ProfileRow | null>(null);
   const [authPrompt, setAuthPrompt] = useState<"login" | "premium" | null>(null);
   const [authEmail, setAuthEmail] = useState("");
@@ -6176,6 +6221,7 @@ export default function App() {
   const [highlightedWordId, setHighlightedWordId] = useState<string | null>(null);
   const skipVisibleResetRef = useRef(false);
   const [selectedList, setSelectedList] = useState("All");
+  const [studyBook, setStudyBook] = useState<StudyBook>("frequency");
   const [hideDuplicateWords, setHideDuplicateWords] = useState(getSavedHideDuplicates);
   const [savedIds, setSavedIds] = useState<Set<string>>(getSavedIds);
   const [bookExamples, setBookExamples] = useState<Record<string, string>>({});
@@ -6345,9 +6391,11 @@ export default function App() {
     if (!checkout) return;
 
     if (checkout === "success") {
+      trackEvent("checkout_return", { status: "success" });
       setCheckoutMessage(t.pricingCheckoutSuccess);
       setPremiumRefreshTick((tick) => tick + 1);
     } else if (checkout === "cancelled") {
+      trackEvent("checkout_return", { status: "cancelled" });
       setCheckoutMessage(t.pricingCheckoutCancelled);
     }
     setMode("pricing");
@@ -6357,7 +6405,58 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (user) setAuthPrompt(null);
+    if (authPrompt) {
+      trackEvent("auth_modal_open", { reason: authPrompt });
+    }
+  }, [authPrompt]);
+
+  useEffect(() => {
+    if (!session?.access_token || !apiAvailable) {
+      setIsAdmin(false);
+      return;
+    }
+
+    let active = true;
+    fetch(apiUrl("/api/admin-stats?check=1"), {
+      headers: { Authorization: `Bearer ${session.access_token}` }
+    })
+      .then((res) => (res.ok ? res.json() : { isAdmin: false }))
+      .then((data: { isAdmin?: boolean }) => {
+        if (active) setIsAdmin(Boolean(data?.isAdmin));
+      })
+      .catch(() => {
+        if (active) setIsAdmin(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [session?.access_token]);
+
+  useEffect(() => {
+    if (!isAdmin && mode === "admin") {
+      setMode("browse");
+    }
+  }, [isAdmin, mode]);
+
+  useEffect(() => {
+    if (!user) return;
+    setAuthPrompt(null);
+    const createdMs = user.created_at ? Date.parse(user.created_at) : 0;
+    const isFreshSignup = createdMs > 0 && Date.now() - createdMs < 3 * 60 * 1000;
+    if (isFreshSignup) {
+      const trackedKey = `dutch-frequency-app-signup-tracked:${user.id}`;
+      try {
+        if (!localStorage.getItem(trackedKey)) {
+          localStorage.setItem(trackedKey, "1");
+          trackEvent("signup_completed", {
+            method: String(user.app_metadata?.provider ?? "email")
+          });
+        }
+      } catch {
+        // Ignore storage errors.
+      }
+    }
   }, [user]);
 
   const previousUserIdRef = useRef<string | null>(null);
@@ -6402,6 +6501,7 @@ export default function App() {
 
   async function handleSignInWithGoogle() {
     if (!supabase) return;
+    trackEvent("signup_attempt", { method: "google" });
     setAuthStatusMessage("");
     await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -6411,6 +6511,7 @@ export default function App() {
 
   async function handleSendEmailLink() {
     if (!supabase || !authEmail.trim()) return;
+    trackEvent("signup_attempt", { method: "magiclink" });
     setAuthSending(true);
     setAuthStatusMessage("");
     try {
@@ -6445,6 +6546,7 @@ export default function App() {
 
   async function handlePasswordSignUp() {
     if (!supabase || !authEmail.trim() || !authPassword) return;
+    trackEvent("signup_attempt", { method: "password" });
     setAuthSending(true);
     setAuthStatusMessage("");
     try {
@@ -6453,6 +6555,9 @@ export default function App() {
         password: authPassword,
         options: { emailRedirectTo: window.location.origin }
       });
+      if (!error) {
+        trackEvent("signup_completed", { method: "password" });
+      }
       setAuthStatusMessage(error ? error.message : t.authPasswordSignUpSuccess);
     } catch {
       setAuthStatusMessage(t.authPasswordError);
@@ -6792,12 +6897,18 @@ export default function App() {
     return () => clearTimeout(timeout);
   }, [highlightedWordId]);
 
+  const effectiveBrowseList = selectedList === "Subtitles" ? "All" : selectedList;
+
   function jumpToRank() {
     const rankNumber = Number(jumpValue.trim());
     if (!Number.isFinite(rankNumber) || rankNumber <= 0) return;
 
-    const source = mode === "notebook" ? savedWords : words;
-    const filtered = source.filter((word) => selectedList === "All" || word.list === selectedList);
+    const filtered =
+      mode === "subtitles"
+        ? subtitleBookWords
+        : mode === "notebook"
+          ? savedWords.filter((word) => selectedList === "All" || word.list === selectedList)
+          : frequencyBookWords.filter((word) => effectiveBrowseList === "All" || word.list === effectiveBrowseList);
     const targetIndex = filtered.findIndex((word) => word.rank === rankNumber);
     if (targetIndex === -1) return;
 
@@ -6810,12 +6921,13 @@ export default function App() {
   }
 
   const matchingWords = useMemo(() => {
-    const source = mode === "notebook" ? savedWords : words;
+    const source = mode === "subtitles" ? subtitleBookWords : mode === "notebook" ? savedWords : frequencyBookWords;
+    const activeList = mode === "subtitles" ? "All" : mode === "browse" ? effectiveBrowseList : selectedList;
     const needle = normalize(query);
     const trimmedQuery = query.trim();
     const rankQuery = /^\d+$/.test(trimmedQuery) ? Number(trimmedQuery) : null;
     const filtered = source
-      .filter((word) => selectedList === "All" || word.list === selectedList)
+      .filter((word) => activeList === "All" || word.list === activeList)
       .filter((word) => {
         if (!needle) return true;
         if (rankQuery !== null && word.rank === rankQuery) return true;
@@ -6826,7 +6938,7 @@ export default function App() {
         );
       });
 
-    if (!hideDuplicateWords) return filtered;
+    if (mode === "subtitles" || !hideDuplicateWords) return filtered;
 
     const seenWords = new Set<string>();
     return filtered.filter((word) => {
@@ -6835,7 +6947,7 @@ export default function App() {
       seenWords.add(key);
       return true;
     });
-  }, [hideDuplicateWords, mode, query, savedWords, selectedList]);
+  }, [effectiveBrowseList, hideDuplicateWords, mode, query, savedWords, selectedList]);
 
   const visibleWords = useMemo(
     () => matchingWords.slice(0, visibleLimit),
@@ -6843,7 +6955,14 @@ export default function App() {
   );
 
   const studyWords = useMemo(() => {
-    const source = selectedList === "All" ? words : words.filter((word) => word.list === selectedList);
+    const source =
+      studyBook === "subtitles"
+        ? subtitleBookWords
+        : studyBook === "all"
+          ? words
+          : effectiveBrowseList === "All"
+            ? frequencyBookWords
+            : frequencyBookWords.filter((word) => word.list === effectiveBrowseList);
     return [...source].sort((a, b) => {
       const aProgress = studyProgress[a.sourceId];
       const bProgress = studyProgress[b.sourceId];
@@ -6852,7 +6971,7 @@ export default function App() {
       if (aDue !== bDue) return aDue - bDue;
       return a.rank - b.rank;
     });
-  }, [selectedList, studyProgress]);
+  }, [effectiveBrowseList, studyBook, studyProgress]);
   const studyWord = studyWords[studyIndex] ?? studyWords[0];
   const studyWordProgress = studyWord ? studyProgress[studyWord.sourceId] : undefined;
   const now = Date.now();
@@ -6875,8 +6994,24 @@ export default function App() {
     });
   }
 
-  function addAllWordsToNotebook() {
-    setSavedIds(new Set(words.map((word) => word.sourceId)));
+  const allFrequencyBookSaved = useMemo(
+    () => frequencyBookWords.every((word) => savedIds.has(word.sourceId)),
+    [savedIds]
+  );
+
+  const allSubtitleBookSaved = useMemo(
+    () => subtitleBookWords.every((word) => savedIds.has(word.sourceId)),
+    [savedIds]
+  );
+
+  function addBookWordsToNotebook(bookWords: DutchWord[]) {
+    setSavedIds((current) => {
+      const next = new Set(current);
+      for (const word of bookWords) {
+        next.add(word.sourceId);
+      }
+      return next;
+    });
   }
 
   function toggleAutoPlayMuted(id: string) {
@@ -7364,10 +7499,18 @@ export default function App() {
         t={t}
         language={language}
         onLanguageChange={setLanguage}
-        onStart={() => setMode("browse")}
+        onStart={() => {
+          trackEvent("landing_cta_click", { language });
+          setMode("browse");
+        }}
       />
     );
   }
+
+  const adminNavLabel = loc(
+    { zh: "数据统计", en: "Stats", nl: "Statistieken", es: "Estadísticas", de: "Statistik" },
+    language
+  );
 
   return (
     <>
@@ -7380,9 +7523,27 @@ export default function App() {
           </button>
 
           <nav className="sidebar-nav" aria-label={t.viewLabel}>
-            <button className={mode === "browse" ? "active" : ""} onClick={() => setMode("browse")} title={t.modeBrowse}>
+            <button
+              className={mode === "browse" ? "active" : ""}
+              onClick={() => {
+                setMode("browse");
+                setStudyBook("frequency");
+              }}
+              title={t.modeBrowse}
+            >
               <Layers3 size={18} />
               <span>{t.modeBrowse}</span>
+            </button>
+            <button
+              className={mode === "subtitles" ? "active" : ""}
+              onClick={() => {
+                setMode("subtitles");
+                setStudyBook("subtitles");
+              }}
+              title={t.modeSubtitles}
+            >
+              <Film size={18} />
+              <span>{t.modeSubtitles}</span>
             </button>
             <button className={mode === "notebook" ? "active" : ""} onClick={() => setMode("notebook")} title={t.modeNotebook}>
               <BookmarkCheck size={18} />
@@ -7421,6 +7582,12 @@ export default function App() {
               <span>{user ? t.accountLabel : t.authSignInTitle}</span>
               {user ? <span className={`account-nav-dot ${isPremium ? "premium" : ""}`} aria-hidden="true" /> : null}
             </button>
+            {isAdmin ? (
+              <button className={mode === "admin" ? "active" : ""} onClick={() => setMode("admin")} title={adminNavLabel}>
+                <BarChart3 size={18} />
+                <span>{adminNavLabel}</span>
+              </button>
+            ) : null}
           </nav>
 
           <div className="sidebar-utilities">
@@ -7448,17 +7615,29 @@ export default function App() {
         </aside>
 
         <div className="content-area">
-          {mode === "browse" || mode === "notebook" ? (
+          {mode === "browse" || mode === "subtitles" || mode === "notebook" ? (
           <header className="content-topbar">
             <div className="content-topbar-row">
               <div className="stats">
                 <div>
                   <span>{t.statsWords}</span>
-                  <strong>{words.length}</strong>
+                  <strong>
+                    {mode === "browse"
+                      ? frequencyBookWords.length
+                      : mode === "subtitles"
+                        ? subtitleBookWords.length
+                        : words.length}
+                  </strong>
                 </div>
                 <div>
                   <span>{t.statsUniqueWords}</span>
-                  <strong>{totalUniqueWords}</strong>
+                  <strong>
+                    {mode === "browse"
+                      ? frequencyBookUniqueWords
+                      : mode === "subtitles"
+                        ? subtitleBookUniqueWords
+                        : totalUniqueWords}
+                  </strong>
                 </div>
                 <div>
                   <span>{t.statsNotebook}</span>
@@ -7466,18 +7645,26 @@ export default function App() {
                 </div>
                 <div>
                   <span>{t.statsCurrent}</span>
-                  <strong>{t.list[selectedList] ?? selectedList}</strong>
+                  <strong>
+                    {mode === "subtitles"
+                      ? t.modeSubtitles
+                      : mode === "browse"
+                        ? (t.list[effectiveBrowseList] ?? effectiveBrowseList)
+                        : (t.list[selectedList] ?? selectedList)}
+                  </strong>
                 </div>
               </div>
               <div className="example-import">
                 <span className="example-status">
-                  {!apiAvailable
-                    ? t.examplesOffline
-                    : examplesLoading
-                      ? t.examplesLoading
-                      : examplesFailed
-                        ? t.examplesImportFailed
-                        : t.examplesReady(Object.keys(bookExamples).length)}
+                  {mode === "subtitles"
+                    ? t.subtitlesBookBadge
+                    : !apiAvailable
+                      ? t.examplesOffline
+                      : examplesLoading
+                        ? t.examplesLoading
+                        : examplesFailed
+                          ? t.examplesImportFailed
+                          : t.examplesReady(Object.keys(bookExamples).length)}
                 </span>
               </div>
             </div>
@@ -7537,36 +7724,38 @@ export default function App() {
               </div>
             </div>
 
-            <div className="filters" aria-label={t.filtersLabel}>
-              <Filter size={17} />
-              {listNames.map((name) => (
-                <button
-                  key={name}
-                  className={selectedList === name ? "active" : ""}
-                  onClick={() => setSelectedList(name)}
-                >
-                  {t.list[name] ?? name}
-                </button>
-              ))}
-              <div className="dedup-switch" role="group">
-                <button
-                  type="button"
-                  className={!hideDuplicateWords ? "active" : ""}
-                  aria-pressed={!hideDuplicateWords}
-                  onClick={() => setHideDuplicateWords(false)}
-                >
-                  {t.showAllWordsLabel}
-                </button>
-                <button
-                  type="button"
-                  className={hideDuplicateWords ? "active" : ""}
-                  aria-pressed={hideDuplicateWords}
-                  onClick={() => setHideDuplicateWords(true)}
-                >
-                  {t.dedupWordsLabel}
-                </button>
+            {mode !== "subtitles" ? (
+              <div className="filters" aria-label={t.filtersLabel}>
+                <Filter size={17} />
+                {(mode === "browse" ? frequencyListNames : notebookListNames).map((name) => (
+                  <button
+                    key={name}
+                    className={(mode === "browse" ? effectiveBrowseList : selectedList) === name ? "active" : ""}
+                    onClick={() => setSelectedList(name)}
+                  >
+                    {t.list[name] ?? name}
+                  </button>
+                ))}
+                <div className="dedup-switch" role="group">
+                  <button
+                    type="button"
+                    className={!hideDuplicateWords ? "active" : ""}
+                    aria-pressed={!hideDuplicateWords}
+                    onClick={() => setHideDuplicateWords(false)}
+                  >
+                    {t.showAllWordsLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className={hideDuplicateWords ? "active" : ""}
+                    aria-pressed={hideDuplicateWords}
+                    onClick={() => setHideDuplicateWords(true)}
+                  >
+                    {t.dedupWordsLabel}
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : null}
           </header>
           ) : null}
 
@@ -7598,6 +7787,8 @@ export default function App() {
           onRequireLogin={() => setAuthPrompt("login")}
           onSignOut={handleSignOut}
         />
+      ) : mode === "admin" && isAdmin ? (
+        <AdminStatsPage language={language} apiUrl={apiUrl} authHeaders={authHeaders} />
       ) : mode === "grammar" ? (
         <GrammarGuidePage t={t} language={language} premiumGate={premiumGate} />
       ) : mode === "reading" ? (
@@ -7627,7 +7818,7 @@ export default function App() {
                   className="icon-button"
                   type="button"
                   onClick={() => toggleCardFlip(studyWord.sourceId)}
-                  title="反转这张卡片"
+                  title={t.flipAllCardsTitle}
                 >
                   <RotateCcw size={17} />
                 </button>
@@ -7736,6 +7927,44 @@ export default function App() {
                 <RotateCcw size={16} />
               </button>
             </div>
+            <div className="study-book-switch" role="group" aria-label={t.filtersLabel}>
+              <button
+                type="button"
+                className={studyBook === "frequency" ? "active" : ""}
+                aria-pressed={studyBook === "frequency"}
+                onClick={() => {
+                  setStudyBook("frequency");
+                  setStudyIndex(0);
+                  setRevealed(false);
+                }}
+              >
+                {t.modeBrowse}
+              </button>
+              <button
+                type="button"
+                className={studyBook === "subtitles" ? "active" : ""}
+                aria-pressed={studyBook === "subtitles"}
+                onClick={() => {
+                  setStudyBook("subtitles");
+                  setStudyIndex(0);
+                  setRevealed(false);
+                }}
+              >
+                {t.modeSubtitles}
+              </button>
+              <button
+                type="button"
+                className={studyBook === "all" ? "active" : ""}
+                aria-pressed={studyBook === "all"}
+                onClick={() => {
+                  setStudyBook("all");
+                  setStudyIndex(0);
+                  setRevealed(false);
+                }}
+              >
+                {t.list.All}
+              </button>
+            </div>
             <form
               className="jump-box"
               onSubmit={(event) => {
@@ -7833,8 +8062,14 @@ export default function App() {
                 <span>{t.clearNotebook}</span>
               </button>
             ) : null}
-            {mode === "browse" && savedIds.size < words.length ? (
-              <button type="button" onClick={addAllWordsToNotebook}>
+            {mode === "browse" && !allFrequencyBookSaved ? (
+              <button type="button" onClick={() => addBookWordsToNotebook(frequencyBookWords)}>
+                <BookmarkCheck size={16} />
+                <span>{t.addAllToNotebook}</span>
+              </button>
+            ) : null}
+            {mode === "subtitles" && !allSubtitleBookSaved ? (
+              <button type="button" onClick={() => addBookWordsToNotebook(subtitleBookWords)}>
                 <BookmarkCheck size={16} />
                 <span>{t.addAllToNotebook}</span>
               </button>

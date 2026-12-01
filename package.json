@@ -14,6 +14,7 @@
     "social:reddit": "node scripts/social/post-reddit.mjs",
     "news:generate": "node scripts/generate-news-reading.mjs",
     "podcast:generate": "node scripts/generate-podcast.mjs",
+    "stats": "node scripts/stats.mjs",
     "ios:add": "cap add ios",
     "ios:sync": "npm run build && cap sync ios",
     "ios:open": "cap open ios"
@@ -23,8 +24,8 @@
     "@capacitor/core": "^8.4.1",
     "@capacitor/ios": "^8.4.1",
     "@supabase/supabase-js": "^2.45.4",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.6.1",
-    "@vercel/kv": "^3.0.0",
     "jszip": "^3.10.1",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",

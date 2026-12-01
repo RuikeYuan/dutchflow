@@ -1259,9 +1259,72 @@ export default defineConfig(({ mode }) => {
             );
           }
         });
+
+        server.middlewares.use("/api/admin-stats", async (request, response) => {
+          if (request.method !== "GET") {
+            response.statusCode = 405;
+            response.end("Method not allowed");
+            return;
+          }
+
+          response.setHeader("Content-Type", "application/json; charset=utf-8");
+          const url = new URL(request.url ?? "/api/admin-stats", "http://localhost");
+          const user = await getAuthedUser(request);
+          const allowed = (process.env.ADMIN_EMAILS ?? "")
+            .split(",")
+            .map((item) => item.trim().toLowerCase())
+            .filter(Boolean);
+          const isAdmin = Boolean(user?.email && allowed.includes(user.email.trim().toLowerCase()));
+
+          if (url.searchParams.get("check") === "1") {
+            response.end(JSON.stringify({ isAdmin }));
+            return;
+          }
+
+          if (!user) {
+            response.statusCode = 401;
+            response.end(JSON.stringify({ error: "Sign-in required" }));
+            return;
+          }
+
+          if (!isAdmin) {
+            response.statusCode = 403;
+            response.end(JSON.stringify({ error: "Admin access required" }));
+            return;
+          }
+
+          try {
+            const daysParam = Number(url.searchParams.get("days") ?? 14);
+            const days = Number.isFinite(daysParam) ? Math.min(Math.max(Math.round(daysParam), 7), 90) : 14;
+            const statsModulePath = "./api/_lib/stats.js";
+            const { fetchRegistrationStats } = await import(statsModulePath);
+            const stats = await fetchRegistrationStats({ days, recentLimit: 20 });
+            response.end(JSON.stringify(stats));
+          } catch (error) {
+            response.statusCode = 500;
+            response.end(
+              JSON.stringify({ error: error instanceof Error ? error.message : "Failed to load registration stats" })
+            );
+          }
+        });
       }
     }
   ],
+  build: {
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules")) {
+            return "vendor";
+          }
+          if (id.includes("frequencyWords.json") || id.includes("wordIpa.json")) {
+            return "dictionary-data";
+          }
+        }
+      }
+    }
+  },
   server: {
     host: "127.0.0.1",
     port: Number(process.env.PORT ?? 5180)

@@ -1,4 +1,4 @@
-const cacheName = "dutch-frequency-trainer-v1";
+const cacheName = "dutch-frequency-trainer-v2";
 const appShell = ["/", "/index.html", "/manifest.webmanifest", "/favicon.svg", "/app-icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -23,11 +23,18 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
 
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
+    return;
+  }
+
   event.respondWith(
     fetch(request)
       .then((response) => {
-        const copy = response.clone();
-        caches.open(cacheName).then((cache) => cache.put(request, copy));
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(cacheName).then((cache) => cache.put(request, copy));
+        }
         return response;
       })
       .catch(() => caches.match(request).then((cached) => cached ?? caches.match("/index.html")))
